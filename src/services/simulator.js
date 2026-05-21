@@ -116,10 +116,8 @@ function rzMat(t) {
 }
 
 export function simulateStatevector(steps) {
-    if (!steps || steps.length === 0) return { probabilities: [1], stateVector: [[1,0]], numQubits: 1 };
-
-    const init = steps.find(s => s.type === 'init');
-    const n = Math.max(1, init ? init.qubits : 2);
+    const init = steps?.find(s => s.type === 'init');
+    const n = Math.max(1, init ? init.qubits : (steps?.length > 0 ? 2 : 1));
 
     let state = new Array(1 << n).fill(null).map((_, i) => i === 0 ? [1, 0] : [0, 0]);
 

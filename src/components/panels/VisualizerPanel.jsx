@@ -261,10 +261,8 @@ export default function VisualizerPanel({ qasm, steps = [], isGenerating, onQasm
         if (onQasmChange) onQasmChange(val);
     };
 
-    // Compute statevector + Bloch
-    const { probabilities, stateVector, numQubits: svN } = steps.length
-        ? simulateStatevector(steps)
-        : { probabilities: [1], stateVector: [[1, 0]], numQubits: 1 };
+    // Compute statevector + Bloch (always — simulateStatevector handles empty steps safely)
+    const { probabilities, stateVector, numQubits: svN } = simulateStatevector(steps || []);
 
     const numQubits = (steps || []).find(s => s.type === 'init')?.qubits || svN;
     const blochCoords = stateVector && svN > 0

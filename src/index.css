@@ -166,3 +166,57 @@ input, textarea, select {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* ─── Workspace responsive grid ─── */
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr) minmax(380px, 1.5fr);
+  gap: 16px;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+
+@media (max-width: 1100px) {
+  body {
+    overflow: auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  #root {
+    height: auto;
+    min-height: 100vh;
+  }
+  .workspace-grid {
+    grid-template-columns: 1fr 1fr;
+    height: auto;
+    overflow: visible;
+    padding-bottom: 24px;
+  }
+  /* Visualizer spans full width on tablet */
+  .workspace-grid > :last-child {
+    grid-column: 1 / -1;
+    min-height: 500px;
+  }
+}
+
+@media (max-width: 700px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+    padding: 0 8px 24px;
+  }
+  .workspace-grid > :last-child {
+    grid-column: 1;
+    min-height: 420px;
+  }
+}
+
+/* Make glass panels scroll on small screens */
+@media (max-width: 1100px) {
+  .glass-panel {
+    height: auto !important;
+    min-height: 320px;
+  }
+}
+

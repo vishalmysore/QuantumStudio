@@ -1,41 +1,53 @@
 /**
  * QUANTUM ASSEMBLY CONVERTER (QASM 2.0)
- * 
+ *
  * Bidirectional conversion between Step JSON and OpenQASM 2.0.
+ * Supported gates: H, X, Y, Z, S, T, RX, RY, RZ, CNOT/CX, CZ, SWAP, CCX, CSWAP, CRZ
  */
 
 export function buildQASM(steps) {
-    if (!steps || steps.length === 0) return "";
-    let qasm = "OPENQASM 2.0;\ninclude \"qelib1.inc\";\n\n";
+    if (!steps || steps.length === 0) return '';
+    let qasm = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n\n';
 
-    const init = steps.find(s => s.type === "init");
+    const init = steps.find(s => s.type === 'init');
     const qubitCount = init ? init.qubits : 2;
 
     qasm += `qreg q[${qubitCount}];\n`;
     qasm += `creg c[${qubitCount}];\n\n`;
 
     steps.forEach(step => {
-        if (step.type === "gate") {
-            const gate = step.gate?.toLowerCase() || "h";
-            if (gate === "cx" || gate === "cnot") {
-                const c = step.controls?.[0] ?? 0;
-                const t = step.targets?.[0] ?? 1;
-                qasm += `cx q[${c}], q[${t}];\n`;
-            } else if (gate === "cz") {
-                const c = step.controls?.[0] ?? 0;
-                const t = step.targets?.[0] ?? 1;
-                qasm += `cz q[${c}], q[${t}];\n`;
-            } else if (["rx", "ry", "rz"].includes(gate) && step.angle !== undefined) {
-                const t = step.targets?.[0] ?? 0;
-                qasm += `${gate}(${step.angle}) q[${t}];\n`;
-            } else {
-                (step.targets || [0]).forEach(t => {
-                    qasm += `${gate} q[${t}];\n`;
-                });
+        if (step.type === 'gate') {
+            const gate = step.gate?.toLowerCase() || 'h';
+            const t0 = step.targets?.[0] ?? 0;
+            const t1 = step.targets?.[1] ?? 1;
+            const c0 = step.controls?.[0] ?? 0;
+            const c1 = step.controls?.[1] ?? 1;
+
+            switch (gate) {
+                case 'cx': case 'cnot':
+                    qasm += `cx q[${c0}], q[${t0}];\n`; break;
+                case 'cz':
+                    qasm += `cz q[${c0}], q[${t0}];\n`; break;
+                case 'swap':
+                    qasm += `swap q[${t0}], q[${t1}];\n`; break;
+                case 'ccx': case 'toffoli':
+                    qasm += `ccx q[${c0}], q[${c1}], q[${t0}];\n`; break;
+                case 'cswap': case 'fredkin':
+                    qasm += `cswap q[${c0}], q[${t0}], q[${t1}];\n`; break;
+                case 'crz':
+                    qasm += `crz(${step.angle ?? 0}) q[${c0}], q[${t0}];\n`; break;
+                case 'rx': case 'ry': case 'rz':
+                    if (step.angle !== undefined) {
+                        qasm += `${gate}(${step.angle}) q[${t0}];\n`;
+                    } else {
+                        (step.targets || [0]).forEach(t => { qasm += `${gate}(0) q[${t}];\n`; });
+                    }
+                    break;
+                default:
+                    (step.targets || [0]).forEach(t => { qasm += `${gate} q[${t}];\n`; });
             }
-        } else if (step.type === "measure") {
-            const targets = step.targets || [0];
-            targets.forEach(t => {
+        } else if (step.type === 'measure') {
+            (step.targets || [0]).forEach(t => {
                 qasm += `measure q[${t}] -> c[${t}];\n`;
             });
         }
@@ -49,51 +61,51 @@ export function parseQASM(qasm) {
     const lines = qasm.split('\n');
     let qubitCount = 0;
 
-    // 1. Detect qubit count from qreg
     const qregMatch = qasm.match(/qreg\s+q\[(\d+)\]/i);
     if (qregMatch) {
         qubitCount = parseInt(qregMatch[1]);
         steps.push({ type: 'init', qubits: qubitCount });
     }
 
-    // 2. Parse gates
     lines.forEach(line => {
-        const clean = line.trim().toLowerCase();
-        if (!clean || clean.startsWith('openqasm') || clean.startsWith('include') || clean.startsWith('qreg') || clean.startsWith('creg')) return;
-
-        // Single qubit gates: h, x, y, z
-        const singleMatch = clean.match(/^([hxyz])\s+q\[(\d+)\]/i);
-        if (singleMatch) {
-            steps.push({ type: 'gate', gate: singleMatch[1].toUpperCase(), targets: [parseInt(singleMatch[2])] });
-            return;
-        }
+        const clean = line.trim().toLowerCase().replace(/;$/, '');
+        if (!clean || /^(openqasm|include|qreg|creg)/.test(clean)) return;
 
         // CX / CNOT
-        const cxMatch = clean.match(/^cx\s+q\[(\d+)\],\s*q\[(\d+)\]/i);
-        if (cxMatch) {
-            steps.push({ type: 'gate', gate: 'CNOT', controls: [parseInt(cxMatch[1])], targets: [parseInt(cxMatch[2])] });
-            return;
-        }
+        let m = clean.match(/^c[xn](?:ot)?\s+q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'CNOT', controls: [+m[1]], targets: [+m[2]] }); return; }
 
         // CZ
-        const czMatch = clean.match(/^cz\s+q\[(\d+)\],\s*q\[(\d+)\]/i);
-        if (czMatch) {
-            steps.push({ type: 'gate', gate: 'CZ', controls: [parseInt(czMatch[1])], targets: [parseInt(czMatch[2])] });
-            return;
-        }
+        m = clean.match(/^cz\s+q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'CZ', controls: [+m[1]], targets: [+m[2]] }); return; }
+
+        // SWAP
+        m = clean.match(/^swap\s+q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'SWAP', targets: [+m[1], +m[2]] }); return; }
+
+        // CCX (Toffoli)
+        m = clean.match(/^ccx\s+q\[(\d+)\],\s*q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'CCX', controls: [+m[1], +m[2]], targets: [+m[3]] }); return; }
+
+        // CSWAP (Fredkin)
+        m = clean.match(/^cswap\s+q\[(\d+)\],\s*q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'CSWAP', controls: [+m[1]], targets: [+m[2], +m[3]] }); return; }
+
+        // CRZ
+        m = clean.match(/^crz\(([^)]+)\)\s+q\[(\d+)\],\s*q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: 'CRZ', controls: [+m[2]], targets: [+m[3]], angle: parseFloat(m[1]) }); return; }
 
         // RX / RY / RZ
-        const rotMatch = clean.match(/^(r[xyz])\(([^)]+)\)\s+q\[(\d+)\]/i);
-        if (rotMatch) {
-            steps.push({ type: 'gate', gate: rotMatch[1].toUpperCase(), angle: parseFloat(rotMatch[2]), targets: [parseInt(rotMatch[3])] });
-            return;
-        }
+        m = clean.match(/^(r[xyz])\(([^)]+)\)\s+q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: m[1].toUpperCase(), angle: parseFloat(m[2]), targets: [+m[3]] }); return; }
+
+        // Single qubit gates: H, X, Y, Z, S, T
+        m = clean.match(/^([hxyzst])\s+q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'gate', gate: m[1].toUpperCase(), targets: [+m[2]] }); return; }
 
         // Measure
-        const measureMatch = clean.match(/^measure\s+q\[(\d+)\]/i);
-        if (measureMatch) {
-            steps.push({ type: 'measure', targets: [parseInt(measureMatch[1])] });
-        }
+        m = clean.match(/^measure\s+q\[(\d+)\]/);
+        if (m) { steps.push({ type: 'measure', targets: [+m[1]] }); }
     });
 
     return steps;

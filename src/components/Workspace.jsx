@@ -6,7 +6,7 @@ import { parseCircuitPrompt } from '../services/llm';
 import { buildQASM, parseQASM } from '../services/converter';
 import { detectHardcodedAlgorithm, generateAlgorithm } from '../services/hardcodedAlgorithms';
 
-export default function Workspace({ apiKey, endpoint, model, useProxy }) {
+export default function Workspace() {
     const [steps, setSteps] = useState([]);
     const [explanation, setExplanation] = useState('');
     const [qasm, setQasm] = useState('');
@@ -25,7 +25,7 @@ export default function Workspace({ apiKey, endpoint, model, useProxy }) {
                 parsedSteps = result.steps;
                 parsedExplanation = result.explanation;
             } else {
-                const result = await parseCircuitPrompt(prompt, apiKey, endpoint, model, useProxy);
+                const result = await parseCircuitPrompt(prompt);
                 parsedSteps = result.steps;
                 parsedExplanation = result.explanation;
             }

@@ -1,38 +1,62 @@
-// Normalise user-supplied endpoint so we always hit /chat/completions
-function normalisedEndpoint(endpoint) {
-    const base = endpoint.replace(/\/+$/, ''); // strip trailing slashes
-    if (base.endsWith('/chat/completions')) return base;
-    return base + '/chat/completions';
-}
+export const AVAILABLE_MODELS = [
+  { id: 'Llama-3.2-1B-Instruct-q4f32_1-MLC', label: 'Llama 3.2 1B (~0.9 GB) — fastest' },
+  { id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC', label: 'Qwen 2.5 1.5B (~1.1 GB) — fast' },
+  { id: 'Gemma-2-2b-it-q4f16_1-MLC', label: 'Gemma 2 2B (~1.5 GB) — balanced' },
+  { id: 'Phi-3.5-mini-instruct-q4f16_1-MLC', label: 'Phi 3.5 Mini (~2.2 GB) — best quality' },
+];
 
-function getRoutingConfig(fullEndpoint, useProxy) {
-    let fetchUrl = fullEndpoint;
-    let headers = {};
+let _worker = null;
+let _status = 'idle'; // 'idle' | 'loading' | 'ready'
+let _loadResolve = null;
+let _loadReject = null;
+let _genResolve = null;
+let _genReject = null;
+let _onProgress = null;
+let _genCounter = 0;
 
-    if (useProxy) {
-        headers["x-target-url"] = fullEndpoint;
-        const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
-        if (isLocalhost) {
-            fetchUrl = '/api/proxy'; // Vite dev server proxy
-        } else {
-            // Production serverless proxy stored in localStorage (or fallback if empty)
-            fetchUrl = localStorage.getItem('quantum_ai_custom_proxy') || '';
-            if (!fetchUrl) {
-                throw new Error("Proxy is enabled in production but no Custom Proxy URL is provided.");
-            }
-        }
+function _ensureWorker() {
+  if (_worker) return;
+  _worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+  _worker.addEventListener('message', ({ data }) => {
+    const { status } = data;
+    if (status === 'downloading' || status === 'phase') {
+      _onProgress?.({ type: status, ...data });
+    } else if (status === 'ready') {
+      _status = 'ready';
+      _onProgress = null;
+      const r = _loadResolve; _loadResolve = null; _loadReject = null;
+      r?.(data.modelId);
+    } else if (status === 'success') {
+      const r = _genResolve; _genResolve = null; _genReject = null;
+      r?.(data.generatedText);
+    } else if (status === 'error') {
+      _status = 'idle';
+      const lr = _loadReject; _loadReject = null; _loadResolve = null;
+      const gr = _genReject; _genReject = null; _genResolve = null;
+      lr?.(new Error(data.error));
+      gr?.(new Error(data.error));
     }
-
-    return { fetchUrl, routingHeaders: headers };
+  });
 }
 
-export async function parseCircuitPrompt(prompt, apiKey, endpoint, model = "gpt-4o", useProxy = false) {
-    const systemPrompt = `You are a Ph.D. level Quantum Computing assistant. Your task is to accurately translate natural language into a structured JSON quantum circuit plan AND provide a scientific insight.
-  
+export function getModelStatus() { return _status; }
+
+export async function loadModel(modelId, onProgress) {
+  _ensureWorker();
+  _status = 'loading';
+  _onProgress = onProgress ?? null;
+  return new Promise((resolve, reject) => {
+    _loadResolve = resolve;
+    _loadReject = reject;
+    _worker.postMessage({ action: 'load', modelId, gen: ++_genCounter });
+  });
+}
+
+const SYSTEM_PROMPT = `You are a Ph.D. level Quantum Computing assistant. Your task is to accurately translate natural language into a structured JSON quantum circuit plan AND provide a scientific insight.
+
 ONLY output a valid JSON object matching the following schema. No markdown, no extra text.
 {
-  "steps": [ 
+  "steps": [
     {"type": "init", "qubits": 2},
     {"type": "gate", "gate": "H", "targets": [0]},
     {"type": "gate", "gate": "CNOT", "controls": [0], "targets": [1]}
@@ -47,87 +71,29 @@ Rules:
 4. 0-indexed qubits.
 5. "gate" values MUST be exact: H, X, Y, Z, CNOT, RX, RY.`;
 
-    try {
-        const fullEndpoint = normalisedEndpoint(endpoint);
-        const { fetchUrl, routingHeaders } = getRoutingConfig(fullEndpoint, useProxy);
-
-        const headers = {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`,
-            ...routingHeaders
-        };
-
-        const response = await fetch(fetchUrl, {
-            method: "POST",
-            headers: headers,
-            body: JSON.stringify({
-                model: model,
-                messages: [
-                    { role: "system", content: systemPrompt },
-                    { role: "user", content: prompt }
-                ],
-                temperature: 0.1,
-            })
-        });
-
-        if (!response.ok) {
-            let errText = response.statusText;
-            try {
-                const errData = await response.json();
-                if (errData.error?.message) errText = errData.error.message;
-            } catch (e) { }
-            throw new Error(`API error ${response.status}: ${errText}`);
+export async function parseCircuitPrompt(prompt) {
+  if (_status !== 'ready' || !_worker) {
+    throw new Error('No model loaded. Please load a model first.');
+  }
+  _genCounter++;
+  return new Promise((resolve, reject) => {
+    _genResolve = (text) => {
+      try {
+        let content = text.trim();
+        if (content.startsWith('```')) {
+          content = content.replace(/```json/g, '').replace(/```/g, '').trim();
         }
-
-        const data = await response.json();
-        let content = data.choices[0].message.content.trim();
-
-        // cleanup markdown if present
-        if (content.startsWith("```json") || content.startsWith("```")) {
-            content = content.replace(/```json/g, "").replace(/```/g, "").trim();
-        }
-
-        return JSON.parse(content);
-    } catch (err) {
-        throw new Error(`Failed to parse prompt: ${err.message}`);
-    }
-}
-
-export async function testConnection(apiKey, endpoint, model, useProxy = false) {
-    try {
-        const fullEndpoint = normalisedEndpoint(endpoint);
-        const { fetchUrl, routingHeaders } = getRoutingConfig(fullEndpoint, useProxy);
-
-        const headers = {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`,
-            ...routingHeaders
-        };
-
-        const response = await fetch(fetchUrl, {
-            method: "POST",
-            headers: headers,
-            body: JSON.stringify({
-                model: model,
-                messages: [
-                    { role: "user", content: "Reply with exactly the word OK." }
-                ],
-                max_tokens: 5,
-                temperature: 0.1,
-            })
-        });
-
-        if (!response.ok) {
-            let errText = response.statusText;
-            try {
-                const errData = await response.json();
-                if (errData.error?.message) errText = errData.error.message;
-            } catch (e) { }
-            throw new Error(`API error ${response.status}: ${errText}`);
-        }
-
-        return true;
-    } catch (err) {
-        throw new Error(`Connection failed: ${err.message}`);
-    }
+        resolve(JSON.parse(content));
+      } catch {
+        reject(new Error(`Model output was not valid JSON:\n${text.slice(0, 300)}`));
+      }
+    };
+    _genReject = reject;
+    _worker.postMessage({
+      action: 'generate',
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: SYSTEM_PROMPT,
+      gen: _genCounter,
+    });
+  });
 }

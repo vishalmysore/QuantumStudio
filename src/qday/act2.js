@@ -98,7 +98,7 @@ async function qday() {
     html += `<p class="bad big">Decrypted: “${escapeHtml(pt)}”</p><p class="muted">The message was recorded in ${NOW} and read in ${state.qday}.</p>`;
   } catch {
     html += `<p class="ok big">Decryption failed: AES-GCM authentication error.</p>
-      <p>The session key also depends on the ML-KEM shared secret, and no known quantum algorithm recovers it from the ${'1,088'}-byte ciphertext. Eve has the DH half and nothing else.</p>`;
+      <p>The session key also depends on the ML-KEM shared secret. Eve has the DH half and nothing else. No practical attack on ML-KEM is known, and because the key mixes both secrets she would have to break both halves.</p>`;
   }
   $('attackOut').innerHTML = html;
 }

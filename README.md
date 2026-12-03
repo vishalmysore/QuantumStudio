@@ -26,6 +26,16 @@ I wanted a laboratory where I could:
 - **CORS-Safe Architecture:** Includes a Cloudflare Worker proxy to securely bypass browser CORS restrictions when calling external LLM APIs from the frontend.
 - **Privacy First:** API keys are stored only in your local browser's `localStorage`.
 
+## 🛡️ Q-Day demo ([live](https://vishalmysore.github.io/QuantumStudio/qday.html))
+
+A companion page, linked from the Studio header, that explains why quantum computers threaten today's encryption, in three acts:
+
+1. **Why quantum breaks RSA**: an exact simulation of Shor's period-finding circuit factoring 15, 21, 33 or 35, next to your browser factoring toy RSA keys classically.
+2. **Harvest now, decrypt later**: Alice and Bob exchange a secret while Eve records every byte. Jump to Q-Day: the classical session is decrypted, but the hybrid DH + ML-KEM-768 session (real FIPS 203 via `@noble/post-quantum`) is not. Includes a Q-Day clock (Mosca's rule) and measured key and signature sizes.
+3. **QuantumSafe Scout**: scans a public GitHub repo (or a built-in sample) for RSA, ECDSA, ECDH/X25519, DH, legacy TLS and weak symmetric crypto. It maps each service to its crypto and the data that crypto protects, ranks findings against the Q-Day clock, answers questions from the graph plus NIST/NSA guidance, and writes suggested patches (JDK 24 ML-KEM/ML-DSA, Go 1.24 `crypto/mlkem`, noble, liboqs, nginx `X25519MLKEM768`).
+
+It is plain JavaScript in `src/qday/` (entry `qday.html`) and needs no model download. Scout is a read-only inventory tool.
+
 ## 🛠️ Getting Started
 
 ### 1. Online Access (Recommended)

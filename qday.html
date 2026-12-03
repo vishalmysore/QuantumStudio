@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Q-Day, Explained in Three Acts</title>
+<link rel="stylesheet" href="/src/qday/style.css" />
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Post-quantum cryptography, live in your browser</p>
+    <h1>Q-Day, explained in three acts</h1>
+    <p class="lede">Most secure traffic depends on RSA and elliptic-curve cryptography, and a large quantum computer would break both.
+      Traffic recorded today can be decrypted then. Here you can watch why that happens, see how hybrid post-quantum key exchange prevents it, and find the vulnerable crypto in your own code.</p>
+    <nav><a href="./" class="home">← Quantum Studio</a><a href="#act1">1 · Why quantum breaks RSA</a><a href="#act2">2 · Harvest now, decrypt later</a><a href="#act3">3 · Find it in your code</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+<!-- ================= ACT 1 ================= -->
+<section id="act1" class="act">
+  <h2><span>Act 1</span> RSA is safe only because factoring is slow</h2>
+  <p>RSA's security rests on one fact: multiplying two primes is easy, and getting them back from the product is not. Shor's algorithm turns factoring into finding a period, and a quantum computer finds periods quickly.</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Shor's algorithm, simulated</h3>
+      <div class="row">
+        <label>N <select id="shorN"><option>15</option><option>21</option><option>33</option><option>35</option></select></label>
+        <label>base a <select id="shorA"></select></label>
+        <button id="shorRun">Build &amp; run circuit</button>
+        <button id="shorMeasure" class="ghost" disabled>Measure again</button>
+        <button id="shorShots" class="ghost" disabled>100 shots</button>
+      </div>
+      <ol id="shorSteps" class="steps"></ol>
+      <canvas id="shorHist"></canvas>
+      <div id="shorResult"></div>
+      <p class="muted small">An exact classical simulation of the circuit's measurement probabilities. It is the same mathematics a quantum computer runs, but it takes exponential memory, which is why only tiny N fit in a browser.</p>
+    </div>
+
+    <div class="card">
+      <h3>The classical attacker: factoring toy RSA keys</h3>
+      <p class="small">Your browser generates RSA moduli of increasing size and factors each one with Pollard's rho. Each 8 extra bits makes this attack about 4× slower. Better classical algorithms exist, but every known one still slows down faster than any polynomial as keys grow.</p>
+      <button id="rsaRun">Generate &amp; factor</button>
+      <table class="tbl"><thead><tr><th>bits</th><th>n</th><th>factors</th><th>time</th><th></th></tr></thead><tbody id="rsaRows"></tbody></table>
+      <h4>Real key sizes</h4>
+      <table class="tbl"><thead><tr><th>bits</th><th>Best classical (GNFS)</th><th>Shor's algorithm</th></tr></thead><tbody id="rsaEst"><tr><td colspan="3" class="muted">Press the button.</td></tr></tbody></table>
+      <p class="muted small">Classical estimates extrapolate from the RSA-250 record with the GNFS complexity formula. The formula ignores constant factors, so read the large numbers only as "far out of reach". Shor's algorithm grows polynomially, so its cost stays within reach of a large enough quantum computer.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ACT 2 ================= -->
+<section id="act2" class="act">
+  <h2><span>Act 2</span> Harvest now, decrypt later</h2>
+  <p>Alice sends Bob a secret, and Eve records every byte. She can't read it today, but she can store it until a quantum computer exists. Run the handshake both ways and move the clock forward to see what she can read then.</p>
+
+  <div class="grid3">
+    <div class="card">
+      <h3>Alice ↔ Bob</h3>
+      <label class="block">Secret
+        <input id="secretMsg" value="Patient 4471: biopsy positive. Records retained until 2051." /></label>
+      <div class="row">
+        <label class="radio"><input type="radio" name="mode" id="modeClassic" checked /> Classical (DH only)</label>
+        <label class="radio"><input type="radio" name="mode" id="modeHybrid" /> Hybrid (DH + ML-KEM-768)</label>
+      </div>
+      <button id="hsBtn">Run handshake &amp; send</button>
+      <ul id="wireLog" class="wire"></ul>
+      <p class="small">Bob reads: <b id="bobGot">—</b></p>
+    </div>
+    <div class="card eve">
+      <h3>Eve, the recorder</h3>
+      <p class="big"><span id="recBytes">0</span> bytes</p>
+      <p class="small muted"><span id="recCount">0</span> messages stored · year <b id="yearNow">2026</b></p>
+      <button id="qdayBtn" class="danger" disabled>⏩ Jump to Q-Day</button>
+      <div id="attackOut"></div>
+      <p class="muted small">The DH half uses a 34-bit toy group in place of X25519, so Eve's laptop-scale attack finishes in milliseconds. Shor's algorithm would solve the real 255-bit curve the same way. The ML-KEM-768 half is the real FIPS 203 algorithm.</p>
+    </div>
+    <div class="card">
+      <h3>The Q-Day clock</h3>
+      <p class="small">Mosca's rule: if <i>shelf life + migration time &gt; years until Q-Day</i>, you are already late. The values you set here also drive Scout's ranking in Act 3.</p>
+      <label class="block">Data must stay secret: <b id="shelfV"></b> years<input type="range" id="shelf" min="1" max="30" value="10" /></label>
+      <label class="block">Migration takes: <b id="migV"></b> years<input type="range" id="mig" min="1" max="15" value="5" /></label>
+      <label class="block">Q-Day (assumed): <b id="qdayV"></b><input type="range" id="qdayYear" min="2027" max="2045" value="2033" /></label>
+      <div id="moscaBar" class="mosca"></div>
+      <p id="moscaVerdict"></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>The cost of switching, measured with real keys</h3>
+    <table class="tbl"><thead><tr><th></th><th>Classical</th><th>size</th><th>Post-quantum</th><th>size</th><th>larger by</th></tr></thead><tbody id="sizeRows"></tbody></table>
+    <p class="small muted">Bigger keys and signatures affect packet sizes, certificate chains, smart cards and embedded devices, and that is a big part of why migration takes years.</p>
+  </div>
+</section>
+
+<!-- ================= ACT 3 ================= -->
+<section id="act3" class="act">
+  <h2><span>Act 3</span> QuantumSafe Scout: find it in your code</h2>
+  <p>The first step of a migration is an inventory, and most teams don't have one. Scout reads a repository in your browser, maps each piece of crypto to the service that uses it and the data it protects, ranks the findings against your Q-Day clock, and writes a suggested patch for each.</p>
+  <div class="card">
+    <div class="row">
+      <input id="repoUrl" class="grow" placeholder="https://github.com/owner/repo (public)" />
+      <button id="scanBtn">Scan repo</button>
+      <button id="sampleBtn" class="ghost">Use sample repo</button>
+    </div>
+    <p id="scoutStatus" class="small muted">Files are fetched straight from GitHub to your browser. Nothing is uploaded anywhere.</p>
+  </div>
+
+  <div id="scoutBody" hidden>
+    <div id="scoutSummary" class="summary"></div>
+    <div class="card"><h3>Crypto exposure graph <span class="muted small">(click a node to filter)</span></h3><svg id="graph"></svg></div>
+    <div class="grid2">
+      <div class="card">
+        <h3>Ask the graph</h3>
+        <div class="row"><input id="qaIn" class="grow" placeholder="What breaks first if Q-Day is 2030?" /><button id="qaBtn">Ask</button></div>
+        <div class="row chips">
+          <button class="chip" data-q="What breaks first if Q-Day is 2030?">Q-Day 2030?</button>
+          <button class="chip" data-q="What should replace ECDH and X25519?">Replace ECDH?</button>
+          <button class="chip" data-q="Are the JWT signatures urgent?">JWT signatures?</button>
+          <button class="chip" data-q="What do I fix in the gateway TLS config?">Gateway TLS?</button>
+        </div>
+        <div id="qaOut"></div>
+      </div>
+      <div class="card">
+        <h3>Findings <button id="dlPatch" class="mini ghost">Download all patches (.patch)</button></h3>
+        <p id="findingFilter" class="small"></p>
+        <ul id="findings" class="findings"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Everything runs in your browser. ML-KEM / ML-DSA from <a href="https://github.com/paulmillr/noble-post-quantum">@noble/post-quantum</a>.
+  Scout is a defensive inventory tool: pattern rules find likely uses of crypto, and a human should review every finding and patch.
+</footer>
+</main>
+<script type="module" src="/src/qday/main.js"></script>
+</body>
+</html>

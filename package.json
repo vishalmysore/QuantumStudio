@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.84",
+    "@noble/curves": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
     "@q5m/q5m": "^0.1.1",
     "lucide-react": "^1.7.0",
     "react": "^19.2.4",
